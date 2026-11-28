@@ -14,6 +14,8 @@ const SkyView = preload("res://src/game/sky.gd")
 const Shadows = preload("res://src/game/shadows.gd")
 const Sling = preload("res://src/game/sling.gd")
 const Ring = preload("res://src/game/ring.gd")
+const Shards = preload("res://src/game/shards.gd")
+const Impact = preload("res://src/game/impact.gd")
 const Stars = preload("res://src/ui/stars.gd")
 const Levels = preload("res://src/game/levels.gd")
 
@@ -22,7 +24,11 @@ enum State { INTRO, AIM, DRAG, FLYING, SETTLE, DONE }
 const MAX_PULL := 165.0
 const POWER := 10.8
 const GRAVITY := 980.0
-const KEY_AIM_SPEED := 220.0
+const AIM_TURN_SPEED := 1.25  # rad/s for keyboard / pad aiming
+const CHARGE_TIME := 0.9  # seconds of holding fire to reach a full pull
+const BOOST_TIME := 0.7  # extra seconds at full pull to reach max overcharge
+const BOOST_MAX := 0.16  # overcharge adds up to +16% launch speed
+const MIN_CHARGE := 0.2
 const BIRD_BONUS := 10000
 
 var anchor := Vector2(0, -200)
@@ -42,7 +48,18 @@ var score := 0
 var two_star := 0
 var three_star := 0
 var pull := Vector2.ZERO
-var last_pull := Vector2.ZERO
+var aim_elev := 0.6  # keyboard/pad launch angle (radians above horizontal)
+var charging := false  # fire held on keyboard/pad: the band keeps stretching
+var charge := 0.0  # 0..1 pull fraction while charging
+var boost := 0.0  # 0..1 overcharge from holding at full stretch
+var _last_charge := 0.8
+var _charge_tick := 0.0
+var _boost_dinged := false
+# the slingshot pouch is a damped spring: it snaps forward on release and wobbles back to rest
+var pouch := Vector2.ZERO
+var _pouch_v := Vector2.ZERO
+var sling_wobble := 0.0
+var shards: Node2D
 var drag_from := Vector2.ZERO
 var drag_absolute := false
 var trail: PackedVector2Array = PackedVector2Array()
@@ -99,6 +116,9 @@ func _ready() -> void:
 	fx = Node2D.new()
 	fx.z_index = 20
 	add_child(fx)
+	shards = Shards.new()
+	shards.z_index = 4
+	add_child(shards)
 
 	var ground := Terrain.new()
 	ground.setup(Rect2(-5000, 0, level_width + 10000, 800), "ground")
@@ -231,6 +251,7 @@ func _update_camera(dt: float) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_update_camera(dt)
+	_update_pouch(dt)
 	if _slowmo_t > 0.0:
 		_slowmo_t -= dt / maxf(Engine.time_scale, 0.01)
 		if _slowmo_t <= 0.0:
@@ -254,6 +275,20 @@ func _compute_star_targets() -> void:
 
 
 # --- birds -----------------------------------------------------------------------------------------
+
+func _update_pouch(dt: float) -> void:
+	if sling_bird():
+		pouch = current.position - anchor
+		_pouch_v = Vector2.ZERO
+	else:
+		# stiff, lightly damped spring: overshoots a few times like real rubber
+		var steps := 4
+		var h := dt / steps
+		for i in steps:
+			_pouch_v += (-pouch * 1100.0 - _pouch_v * 7.0) * h
+			pouch += _pouch_v * h
+	sling_wobble = maxf(0.0, sling_wobble - dt * 2.2)
+
 
 func spawn_bird(kind: int, clone := false) -> Node:
 	var b := Bird.new()
@@ -287,6 +322,8 @@ func _load_next_bird() -> bool:
 	state = State.INTRO
 	state_t = 0.0
 	pull = Vector2.ZERO
+	charging = false
+	boost = 0.0
 	var tw := create_tween()
 	tw.tween_property(current, "position", anchor + Vector2(0, -90), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(current, "position", anchor, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -303,12 +340,22 @@ func _load_next_bird() -> bool:
 func _launch() -> void:
 	if current == null:
 		return
-	last_pull = pull
 	trail.clear()
 	var b := current
 	current = null
 	b.position = anchor + pull
-	b.launch(-pull * POWER)
+	var tension := pull.length() / MAX_PULL
+	b.launch(-pull * POWER * (1.0 + BOOST_MAX * boost))
+	aim_elev = atan2(pull.y, -pull.x)
+	_last_charge = clampf(tension, 0.3, 1.0)
+	# the band snaps forward past its rest point and wobbles
+	pouch = pull
+	_pouch_v = -pull * (18.0 + 6.0 * boost)
+	sling_wobble = 0.6 + 0.4 * tension
+	_shake = maxf(_shake, 3.0 + 6.0 * boost)
+	charging = false
+	boost = 0.0
+	_boost_dinged = false
 	flying = [b]
 	_kills_this_shot = 0
 	cam_mode = "follow"
@@ -317,6 +364,7 @@ func _launch() -> void:
 	state_t = 0.0
 	pull = Vector2.ZERO
 	Sfx.play("launch", 0.05)
+	Sfx.play("twang", 0.04, -2.0, 0.85 + 0.3 * tension)
 	_set_hint("%s - %s" % [Art.NAMES[b.kind], Art.POWERS[b.kind]])
 	queue_redraw()
 
@@ -352,6 +400,8 @@ func _unhandled_input(e: InputEvent) -> void:
 				drag_from = get_global_mouse_position()
 				drag_absolute = drag_from.distance_to(anchor) < 110.0
 				state = State.DRAG
+				charging = false
+				boost = 0.0
 				Sfx.play("stretch", 0.05, -4.0)
 			elif state == State.FLYING:
 				_use_power()
@@ -368,23 +418,53 @@ func _unhandled_input(e: InputEvent) -> void:
 		pull = (m - anchor) if drag_absolute else (m - drag_from) * 1.2
 		pull = pull.limit_length(MAX_PULL)
 		return
-	if e.is_action_pressed("fire"):
-		if state in [State.AIM, State.DRAG] and pull.length() > 25.0:
-			_launch()
-		elif state == State.AIM and last_pull.length() > 25.0:
-			pull = last_pull
-			_launch()
+	if e.is_action_pressed("fire") and not e.is_echo():
+		if state == State.AIM and not charging:
+			# hold to stretch the band further; release to let go
+			charging = true
+			charge = MIN_CHARGE
+			boost = 0.0
+			_boost_dinged = false
+			Sfx.play("stretch", 0.05, -4.0)
 		elif state == State.FLYING:
 			_use_power()
 
 
+func aim_dir() -> Vector2:
+	## Unit vector the band is pulled towards (opposite of the launch direction).
+	return Vector2(-cos(aim_elev), sin(aim_elev))
+
+
 func _keyboard_aim(dt: float) -> void:
 	var v := Controls.aim_vector()
-	if v == Vector2.ZERO:
-		return
-	if pull == Vector2.ZERO and last_pull != Vector2.ZERO:
-		pull = last_pull
-	pull = (pull + v * KEY_AIM_SPEED * dt).limit_length(MAX_PULL)
+	# up / left lift the shot, down / right flatten it
+	aim_elev = clampf(aim_elev + (-v.y - v.x) * AIM_TURN_SPEED * dt, -0.35, 1.45)
+	if charging:
+		if not Input.is_action_pressed("fire"):
+			_launch()
+			return
+		charge = minf(1.0, charge + dt / CHARGE_TIME * (1.0 - charge * 0.4))
+		_charge_tick -= dt
+		if _charge_tick <= 0.0:
+			_charge_tick = 0.09
+			Sfx.play("creak", 0.0, -8.0, 0.8 + charge * 0.9 + boost * 0.5)
+		pull = aim_dir() * MAX_PULL * charge
+	elif v != Vector2.ZERO or pull == Vector2.ZERO:
+		# idle on keyboard: band slightly drawn so the bird shows where it will go
+		pull = aim_dir() * MAX_PULL * 0.18
+
+
+func _update_boost(dt: float) -> void:
+	if pull.length() >= MAX_PULL * 0.97:
+		boost = minf(1.0, boost + dt / BOOST_TIME)
+		if boost >= 1.0 and not _boost_dinged:
+			_boost_dinged = true
+			Sfx.play("star", 0.0, -6.0, 1.3)
+			popup_text(anchor + Vector2(0, -130), "MAX POWER!", Color(1, 0.55, 0.2), 52)
+	else:
+		boost = maxf(0.0, boost - dt * 3.0)
+	if current:
+		current.tension = pull.length() / MAX_PULL + boost * 0.5
 
 
 # --- loop ------------------------------------------------------------------------------------------
@@ -405,10 +485,13 @@ func _physics_process(dt: float) -> void:
 			if autoplay:
 				if state_t > 0.4:
 					_auto_launch()
-			elif state != State.DRAG or Controls.aim_vector() != Vector2.ZERO:
+			elif state != State.DRAG:
 				_keyboard_aim(dt)
+			if state in [State.AIM, State.DRAG]:
+				_update_boost(dt)
 			if current:
-				current.position = anchor + pull
+				var shiver := Vector2(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * (1.0 + 3.0 * boost) * maxf(0.0, pull.length() / MAX_PULL - 0.7)
+				current.position = anchor + pull + shiver
 			queue_redraw()
 		State.FLYING:
 			flying = flying.filter(func(b): return is_instance_valid(b) and not b.done)
@@ -459,14 +542,20 @@ func on_destroyed(body: Node, by_damage: bool) -> void:
 			Engine.time_scale = 0.35
 			_slowmo_t = 0.22
 		add_score(body.points, pos + Vector2(0, -40), Color(0.75, 1, 0.4))
-		_burst(pos, Color(0.5, 0.75, 0.25), 26, 520.0, 10.0)
+		var fl := floor_at(pos)
+		shards.burst(pos, "goo", 22, 620.0, 11.0, fl)
+		shards.burst(pos, "spark", 10, 900.0, 10.0, fl)
+		impact(pos, 70.0 + body.radius, Color(0.75, 1, 0.45))
 		poof(pos, Color(0.8, 1, 0.6))
 		if enemies_alive <= 0 and _win_t < 0.0:
 			_win_t = 1.6
 	elif by_damage:
-		var col: Color = Block.MATS[body.mat].color
 		add_score(body.points, pos, Color(1, 1, 0.8))
-		_burst(pos, col, 18, 380.0, 9.0)
+		var area: float = body.size.x * body.size.y
+		var n := clampi(int(area / 260.0), 8, 34)
+		var fl := floor_at(pos)
+		shards.burst(pos, body.mat if body.mat != "boom" else "wood", n, 520.0, clampf(sqrt(area) / 9.0, 6.0, 13.0), fl)
+		shards.dust(pos, 4, clampf(sqrt(area) * 0.5, 24.0, 60.0), Color(0.9, 0.86, 0.78) if body.mat != "ice" else Color(0.9, 0.97, 1.0))
 
 
 func wake_area(pos: Vector2, radius: float) -> void:
@@ -484,6 +573,10 @@ func blast(pos: Vector2, radius: float, strength: float, damage: float, source: 
 	_shake = 14.0
 	if not (source is Bird):
 		_burst(pos, Color(1, 0.6, 0.15), 40, 700.0, 14.0)
+		shards.burst(pos, "boom", 30, 900.0, 12.0, floor_at(pos))
+		shards.dust(pos, 10, 90.0, Color(0.45, 0.4, 0.4))
+		impact(pos, 160.0, Color(1, 0.7, 0.25))
+		hitstop(0.08)
 		poof(pos, Color(0.4, 0.35, 0.35))
 	for b in get_tree().get_nodes_in_group("physics_items"):
 		if b == source or not is_instance_valid(b) or b.dead:
@@ -529,6 +622,55 @@ func _finish(won: bool) -> void:
 
 
 # --- effects ---------------------------------------------------------------------------------------
+
+func floor_at(p: Vector2) -> float:
+	## Height of the ground (or rock) under a point, so debris lands on it.
+	var q := PhysicsRayQueryParameters2D.create(Vector2(p.x, p.y - 20.0), Vector2(p.x, 900.0), 1)
+	var hit := get_world_2d().direct_space_state.intersect_ray(q)
+	return hit.position.y if hit else 0.0
+
+
+func impact(pos: Vector2, size: float, color := Color(1, 0.92, 0.55)) -> void:
+	var f := Impact.new()
+	f.position = pos
+	f.size = size
+	f.color = color
+	fx.add_child(f)
+
+
+func hitstop(dur: float) -> void:
+	## A split-second freeze on big hits: sells the weight of the smack.
+	if autoplay or Engine.time_scale < 0.3:
+		return
+	Engine.time_scale = 0.05
+	_slowmo_t = dur
+
+
+func bird_hit(b: Node, at: Vector2, speed: float, target: Node) -> void:
+	var strength: float = speed * b.mass
+	var big: bool = strength > 6000.0
+	impact(at, clampf(strength / 120.0, 30.0, 95.0))
+	shards.burst(at, "spark", clampi(int(strength / 900.0), 3, 14), 700.0 + speed * 0.3, 9.0, floor_at(at), -b.linear_velocity.normalized() if speed > 1 else Vector2.ZERO, PI * 1.2)
+	if target is StaticBody2D:
+		shards.dust(at, 6 if big else 3, 40.0 if big else 26.0)
+	elif target and "mat" in target:
+		shards.burst(at, target.mat if target.mat != "boom" else "wood", clampi(int(strength / 1500.0), 2, 10), 420.0, 7.0, floor_at(at))
+	_shake = maxf(_shake, clampf(strength / 900.0, 2.0, 16.0))
+	if big:
+		hitstop(0.07)
+
+
+func contact_fx(body: Node, at: Vector2, imp: float, ground: bool) -> void:
+	## A block or bug slammed into something: dust off the ground, chips off the material.
+	var k := clampf(imp / 3000.0, 0.3, 1.5)
+	if ground:
+		shards.dust(at, int(3 + 4 * k), 22.0 + 30.0 * k)
+	if "mat" in body:
+		shards.burst(at, body.mat if body.mat != "boom" else "wood", int(2 + 5 * k), 300.0 + 200.0 * k, 6.0, floor_at(at))
+	if imp > 2600.0:
+		impact(at, 26.0 + 20.0 * k)
+		_shake = maxf(_shake, 4.0 * k)
+
 
 func popup_text(pos: Vector2, text: String, color: Color, size := 34) -> void:
 	var l := Label.new()
@@ -650,15 +792,22 @@ func trail_puff(pos: Vector2, _r: float) -> void:
 func _draw() -> void:
 	for i in trail.size():
 		draw_circle(trail[i], 5.0 if i % 3 else 8.0, Color(1, 1, 1, 0.75))
-	if current and state in [State.AIM, State.DRAG] and pull.length() > 10.0:
+	if current and state in [State.AIM, State.DRAG] and pull.length() > 10.0 and not autoplay:
+		# keyboard idle: preview the last shot's power (faint); otherwise the live pull
+		var idle := state == State.AIM and not charging
+		var pv := aim_dir() * MAX_PULL * _last_charge if idle else pull
 		var p0 := anchor + pull
-		var v := -pull * POWER
+		var v := -pv * POWER * (1.0 + BOOST_MAX * boost)
+		var alpha := 0.45 if idle else 0.9
+		var dot := Color(1, 1, 1).lerp(Color(1, 0.75, 0.3), boost)
 		for i in range(1, 22):
 			var t := i * 0.065
 			var p := p0 + v * t + Vector2(0, GRAVITY) * t * t * 0.5
 			if p.y > 0:
 				break
-			draw_circle(p, 7.0 - i * 0.2, Color(1, 1, 1, 0.9 - i * 0.03))
+			draw_circle(p, 7.0 - i * 0.2, Color(dot, alpha - i * 0.03))
+		if not idle:
+			_draw_power_meter(anchor + pull, pull.length() / MAX_PULL)
 	var idx := 0
 	for k in queue:
 		var r: float = Bird.RADIUS[k]
@@ -667,6 +816,16 @@ func _draw() -> void:
 		Art.bird(self, k, _queue_pos(idx) + Vector2(0, 24 - r - hop), r, 0)
 		idx += 1
 	Art.blink = false
+
+
+func _draw_power_meter(at: Vector2, k: float) -> void:
+	var r: float = current.radius + 18.0
+	var col := Color(0.4, 0.95, 0.35).lerp(Color(1, 0.85, 0.2), clampf(k * 1.6 - 0.4, 0, 1)).lerp(Color(1, 0.3, 0.15), boost)
+	draw_arc(at, r, 0, TAU, 40, Color(0, 0, 0, 0.35), 12.0, true)
+	draw_arc(at, r, -PI / 2, -PI / 2 + TAU * clampf(k, 0, 1), 40, col, 8.0, true)
+	if boost > 0.0:
+		var pulse := 0.5 + 0.5 * sin(_t * 30.0)
+		draw_arc(at, r + 9.0 + 4.0 * pulse, -PI / 2, -PI / 2 + TAU * boost, 40, Color(1, 0.6, 0.2, 0.5 + 0.4 * pulse), 5.0, true)
 
 
 # --- HUD -------------------------------------------------------------------------------------------
@@ -727,7 +886,7 @@ func _build_hud() -> void:
 	lbl_hint.add_theme_font_size_override("font_size", 34)
 	root.add_child(lbl_hint)
 	var keys := Label.new()
-	keys.text = "Drag with mouse  -  or arrows / WASD / stick to aim, Space / Enter / Cross to fire, again for the power  -  R retry  -  Esc levels"
+	keys.text = "Drag with mouse  -  or arrows / WASD / stick to aim, HOLD Space / Enter / Cross for more power, release to fire, press again for the power  -  R retry  -  Esc levels"
 	keys.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	keys.grow_horizontal = Control.GROW_DIRECTION_BOTH

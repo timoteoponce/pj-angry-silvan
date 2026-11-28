@@ -27,15 +27,17 @@ Keyboard is the default. A mouse/touch and any gamepad also work (same device su
 
 | Action | Mouse / touch | Keyboard | Gamepad (SDL / PS layout) |
 |--------|---------------|----------|---------------------------|
-| Aim (pull back) | drag | arrows or WASD | D-pad or left stick |
-| Fire | release | Space / Enter / E | Cross (A) or R1 |
+| Aim | drag (direction) | arrows or WASD (up/left = higher) | D-pad or left stick |
+| Power | drag further back | **hold** Space / Enter / E | **hold** Cross (A) or R1 |
+| Fire | release | release | release |
 | Use the bird's power | click / tap | Space / Enter / E | Cross (A) or R1 |
 | Restart level | Retry button | R | Triangle (Y) or Select |
 | Back to levels | Levels button | Esc / Backspace | Circle (B) or Start |
 | Fullscreen | | F11 | |
 
-Tip: with the keyboard, pressing an aim key first loads your last shot so you can fine-tune it,
-and pressing Space without aiming repeats it.
+Holding longer stretches the band further. Keep holding at full stretch (or keep the mouse at
+full stretch) to overcharge for up to +16% speed: the ring around the bird turns red and it says
+MAX POWER. With the keyboard, the faint dotted line shows where your last power would land.
 
 ## Build script
 

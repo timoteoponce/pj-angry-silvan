@@ -69,7 +69,8 @@ func _ready() -> void:
 	back_btn.pressed.connect(func(): back.emit())
 	v.add_child(back_btn)
 	if first:
-		first.grab_focus.call_deferred()
+		# short delay so the press that opened this screen cannot also activate a button here
+		get_tree().create_timer(0.25).timeout.connect(func(): if is_instance_valid(first): first.grab_focus())
 
 
 func _unhandled_input(e: InputEvent) -> void:

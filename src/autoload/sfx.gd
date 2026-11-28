@@ -23,7 +23,7 @@ func _ready() -> void:
 		get_tree().quit.call_deferred()
 
 
-func play(sound: String, pitch_jitter := 0.08, volume_db := 0.0) -> void:
+func play(sound: String, pitch_jitter := 0.08, volume_db := 0.0, pitch := 1.0) -> void:
 	if not _streams.has(sound):
 		return
 	var now := Time.get_ticks_msec()
@@ -33,7 +33,7 @@ func play(sound: String, pitch_jitter := 0.08, volume_db := 0.0) -> void:
 	var p := _players[_next]
 	_next = (_next + 1) % VOICES
 	p.stream = _streams[sound]
-	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	p.pitch_scale = pitch * (1.0 + randf_range(-pitch_jitter, pitch_jitter))
 	p.volume_db = volume_db
 	p.play()
 
@@ -106,6 +106,8 @@ func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 func _build() -> void:
 	var s := {}
 	s["stretch"] = _tone(180, 420, 0.35, "saw", 0.18, 0.2)
+	s["creak"] = _tone(260, 300, 0.07, "tri", 0.2, 0.25)
+	s["twang"] = _mix(_tone(170, 95, 0.45, "saw", 0.22, 0.05, 0.12), _tone(340, 180, 0.3, "sine", 0.18))
 	s["launch"] = _mix(_tone(900, 200, 0.4, "noise", 0.35, 1.0), _tone(500, 900, 0.25, "tri", 0.25))
 	s["wood"] = _mix(_tone(160, 90, 0.18, "square", 0.25, 0.5), _tone(300, 120, 0.1, "noise", 0.3, 1.0))
 	s["wood_break"] = _cat([_tone(400, 100, 0.08, "noise", 0.5, 1.0), _tone(180, 70, 0.25, "square", 0.3, 0.6)])

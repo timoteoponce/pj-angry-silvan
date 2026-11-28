@@ -92,31 +92,31 @@ func _autotest() -> void:
 ## Drives menus with a simulated gamepad and plays a shot with the keyboard (./build.sh check).
 func _input_test() -> void:
 	show_title()
-	await _wait(0.5)
-	await _pad(JOY_BUTTON_A)  # PLAY
-	await _wait(0.4)
-	_expect(current is LevelSelect, "pad Cross on PLAY opens level select")
-	await _pad(JOY_BUTTON_A)  # level 1
-	await _wait(0.4)
-	_expect(current is Level, "pad Cross on level 1 starts it")
-	await _wait(1.2)
-	_expect(current.state == current.State.AIM, "bird is on the slingshot")
-	Input.action_press("aim_left")
-	Input.action_press("aim_down")
-	await _wait(0.7)
-	Input.action_release("aim_left")
-	Input.action_release("aim_down")
-	_expect(current.pull.x < -50.0 and current.pull.y > 50.0, "keyboard pulls the slingshot back")
+	await _until(func(): return get_viewport().gui_get_focus_owner() != null)
+	await _wait(0.2)
+	_expect(await _press_until(JOY_BUTTON_A, func(): return current is LevelSelect), "pad Cross on PLAY opens level select")
+	await _until(func(): return get_viewport().gui_get_focus_owner() != null and current.is_ancestor_of(get_viewport().gui_get_focus_owner()))
+	await _wait(0.2)
+	_expect(await _press_until(JOY_BUTTON_A, func(): return current is Level), "pad Cross on level 1 starts it")
+	_expect(await _until(func(): return current.state == current.State.AIM, 6.0), "bird is on the slingshot")
+	var elev0: float = current.aim_elev
+	Input.action_press("aim_up")
+	await _until(func(): return current.aim_elev > elev0 + 0.25)
+	Input.action_release("aim_up")
+	_expect(current.aim_elev > elev0 + 0.2, "keyboard raises the aim")
+	await _key_event(KEY_SPACE, true)
+	_expect(await _until(func(): return current.charging), "pressing Space starts charging")
+	var early: float = current.pull.length()
+	_expect(await _until(func(): return current.pull.length() > early + 40.0 and current.pull.y > 20.0), "holding Space stretches the band further")
+	_expect(await _until(func(): return current.boost > 0.3), "holding at full stretch overcharges")
+	await _key_event(KEY_SPACE, false)
+	_expect(await _until(func(): return current.state == current.State.FLYING), "releasing Space launches the bird")
+	await _wait(0.2)
 	await _key(KEY_SPACE)
-	await _wait(0.3)
-	_expect(current.state == current.State.FLYING, "Space launches the bird")
-	await _key(KEY_SPACE)
-	await _wait(0.1)
-	_expect(current.flying.is_empty() or current.flying[0].power_used, "Space again uses the power")
+	_expect(await _until(func(): return current.flying.is_empty() or current.flying[0].power_used), "Space again uses the power")
 	await _wait(1.0)
 	await _pad(JOY_BUTTON_B)
-	await _wait(0.4)
-	_expect(current is LevelSelect, "pad Circle goes back to level select")
+	_expect(await _until(func(): return current is LevelSelect), "pad Circle goes back to level select")
 	print("INPUT TEST OK")
 	get_tree().quit()
 
@@ -125,8 +125,30 @@ func _expect(cond: bool, what: String) -> void:
 	if cond:
 		print("  ok: " + what)
 	else:
+		if current is Level:
+			print("DBG state=", current.state, " elev=", current.aim_elev, " pull=", current.pull, " charging=", current.charging, " fire=", Input.is_action_pressed("fire"), " ts=", Engine.time_scale, " cam=", current.cam_mode)
 		push_error("INPUT TEST FAILED: " + what)
 		get_tree().quit(1)
+
+
+## Polls until cond() is true (or the timeout passes, measured in real time); returns the result.
+func _until(cond: Callable, timeout := 4.0) -> bool:
+	var end := Time.get_ticks_msec() + int(timeout * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+	return cond.call()
+
+
+## Presses a pad button, retrying a couple of times: a heavily loaded machine can drop the
+## very first frames of a fresh screen.
+func _press_until(button: int, cond: Callable) -> bool:
+	for attempt in 3:
+		await _pad(button)
+		if await _until(cond, 1.5):
+			return true
+	return false
 
 
 func _wait(s: float) -> void:
@@ -141,6 +163,15 @@ func _pad(button: int) -> void:
 		e.pressed = pressed
 		Input.parse_input_event(e)
 		await get_tree().process_frame
+
+
+func _key_event(k: int, pressed: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k
+	e.keycode = k
+	e.pressed = pressed
+	Input.parse_input_event(e)
+	await get_tree().process_frame
 
 
 func _key(k: int) -> void:

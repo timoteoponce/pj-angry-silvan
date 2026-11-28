@@ -62,7 +62,7 @@ func _ready() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 22)
 	v.add_child(hint)
-	_play_btn.grab_focus.call_deferred()
+	get_tree().create_timer(0.25).timeout.connect(func(): if is_instance_valid(_play_btn): _play_btn.grab_focus())
 
 
 func _process(dt: float) -> void:

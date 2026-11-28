@@ -12,6 +12,11 @@ var points := 500
 var dead := false
 var _pending := 0.0
 var _last_hit_sound := 0
+var flash := 0.0  # white hit flash, 1 -> 0
+var _hit_imp := 0.0
+var _hit_pos := Vector2.ZERO
+var _hit_ground := false
+var _last_fx := 0
 
 
 func _setup_body() -> void:
@@ -30,11 +35,21 @@ func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
 		var imp := state.get_contact_impulse(i).length()
 		if imp > IMPULSE_THRESHOLD:
 			_pending += (imp - IMPULSE_THRESHOLD) * DAMAGE_PER_IMPULSE
+		if imp > _hit_imp:
+			_hit_imp = imp
+			_hit_pos = state.get_contact_collider_position(i)
+			_hit_ground = state.get_contact_collider_object(i) is StaticBody2D
 
 
 func _physics_process(_dt: float) -> void:
 	if dead:
 		return
+	if _hit_imp > 0.0:
+		var now := Time.get_ticks_msec()
+		if _hit_imp > 700.0 and now - _last_fx > 160 and level and level.has_method("contact_fx"):
+			_last_fx = now
+			level.contact_fx(self, _hit_pos, _hit_imp, _hit_ground)
+		_hit_imp = 0.0
 	if _pending > 0.0:
 		var d := _pending
 		_pending = 0.0
@@ -48,6 +63,8 @@ func take_damage(amount: float) -> void:
 		return
 	var dealt := minf(amount, hp)
 	hp -= amount
+	flash = clampf(amount / 40.0, 0.35, 1.0)
+	set_process(true)
 	if level:
 		level.add_score(int(dealt / 5.0) * 10, Vector2.ZERO)
 	var now := Time.get_ticks_msec()
@@ -66,6 +83,14 @@ func die(by_damage: bool) -> void:
 	if level:
 		level.on_destroyed(self, by_damage)
 	queue_free()
+
+
+func _process(dt: float) -> void:
+	if flash > 0.0:
+		flash = maxf(0.0, flash - dt * 6.0)
+		var k := 1.0 + flash * 0.9
+		modulate = Color(k, k, k)
+		queue_redraw()
 
 
 func hurt_ratio() -> float:

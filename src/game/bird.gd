@@ -22,6 +22,12 @@ var _trail_t := 0.0
 var _dash_t := 0.0
 var _blink_t := 2.0
 var _prev_vel := Vector2.ZERO
+var tension := 0.0  # how hard the slingshot is pulling (set by the level), > 1 when overcharged
+# jelly: a damped wobble along an axis; positive amp stretches, negative squashes
+var _jelly_amp := 0.0
+var _jelly_dir := Vector2.RIGHT
+var _jelly_t := 10.0
+var _last_hit_ms := 0
 
 
 func setup(k: int, clone := false) -> void:
@@ -57,7 +63,20 @@ func launch(velocity: Vector2) -> void:
 	linear_velocity = velocity
 	angular_velocity = 0.0
 	mood = 1
+	tension = 0.0
+	jelly(velocity, 0.45)
 	Sfx.play(["silvan", "ulises", "emilia"][kind], 0.05)
+
+
+func jelly(dir: Vector2, amp: float) -> void:
+	if dir.length() > 0.01:
+		_jelly_dir = dir.normalized()
+	_jelly_amp = amp
+	_jelly_t = 0.0
+
+
+func _jelly_k() -> float:
+	return _jelly_amp * exp(-_jelly_t * 7.0) * cos(_jelly_t * 30.0)
 
 
 func can_use_power() -> bool:
@@ -105,6 +124,12 @@ func _on_body_entered(body: Node) -> void:
 		var dmg := _prev_vel.length() * mass * 0.035 * (1.6 if body.is_in_group("enemies") else 1.0)
 		if dmg > 8.0:
 			body.take_damage.call_deferred(dmg)
+	var speed := _prev_vel.length()
+	var now := Time.get_ticks_msec()
+	if launched and speed > 260.0 and now - _last_hit_ms > 120:
+		_last_hit_ms = now
+		jelly(_prev_vel, -clampf(speed / 2600.0, 0.15, 0.5))
+		level.bird_hit(self, global_position + _prev_vel.normalized() * radius, speed, body)
 	if launched and not hit_something:
 		hit_something = true
 		level.feathers(global_position, Art.COLORS[kind])
@@ -118,6 +143,7 @@ func _on_body_entered(body: Node) -> void:
 
 func _process(dt: float) -> void:
 	_blink_t -= dt
+	_jelly_t += dt
 	if _blink_t < -0.13:
 		_blink_t = randf_range(1.5, 4.0)
 	queue_redraw()
@@ -159,13 +185,26 @@ func _draw() -> void:
 	var look := Vector2(1, 0)
 	if not launched and level:
 		look = Vector2(1, -0.2).normalized()
+	var tr := Transform2D.IDENTITY
 	if launched and not hit_something:
 		# squash & stretch along the flight direction
 		var v := linear_velocity
-		var a := v.angle() - rotation
 		var st := clampf(v.length() / 5500.0, 0.0, 0.2)
-		var tr := Transform2D(a, Vector2.ZERO) * Transform2D(0.0, Vector2(1.0 + st, 1.0 - st * 0.6), 0.0, Vector2.ZERO) * Transform2D(-a, Vector2.ZERO)
-		draw_set_transform_matrix(tr)
+		tr = _axis_scale(v.angle() - rotation, 1.0 + st, 1.0 - st * 0.6)
+	elif not launched and tension > 0.05:
+		# squeezed by the band: flattened along the pull, bulging sideways
+		var pull_dir: Vector2 = position - level.anchor if level else Vector2.LEFT
+		var sq := clampf(tension, 0.0, 1.5) * 0.16
+		tr = _axis_scale(pull_dir.angle(), 1.0 - sq, 1.0 + sq * 0.7)
+		look = -pull_dir.normalized() if pull_dir.length() > 1.0 else look
+	var j := _jelly_k()
+	if absf(j) > 0.005:
+		tr = tr * _axis_scale(_jelly_dir.angle() - rotation, 1.0 + j, 1.0 - j * 0.6)
+	draw_set_transform_matrix(tr)
 	Art.blink = _blink_t < 0.0 and mood != 1
 	Art.bird(self, kind, Vector2.ZERO, radius, mood, look)
 	Art.blink = false
+
+
+static func _axis_scale(a: float, along: float, across: float) -> Transform2D:
+	return Transform2D(a, Vector2.ZERO) * Transform2D(0.0, Vector2(along, across), 0.0, Vector2.ZERO) * Transform2D(-a, Vector2.ZERO)

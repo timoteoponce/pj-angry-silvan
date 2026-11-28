@@ -31,6 +31,7 @@ func setup(r: float, v: int) -> void:
 
 
 func _process(dt: float) -> void:
+	super(dt)
 	_blink += dt
 	if _blink > 0.05:
 		_blink = 0.0
@@ -53,5 +54,6 @@ func _draw() -> void:
 	if level and level.has_method("focus_point"):
 		look = (level.focus_point() - global_position).normalized().rotated(-rotation)
 	var br := sin(Time.get_ticks_msec() * 0.004 + get_instance_id() % 7) * 0.035
+	br += flash * 0.22 * cos(flash * 18.0)  # jelly wobble when smacked
 	draw_set_transform(Vector2(0, radius * br), 0.0, Vector2(1.0 + br, 1.0 - br))
 	Art.bug(self, Vector2.ZERO, radius, variant, hurt_ratio(), look)
