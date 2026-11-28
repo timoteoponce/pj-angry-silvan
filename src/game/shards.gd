@@ -24,7 +24,7 @@ func burst(pos: Vector2, kind: String, count: int, speed: float, size: float, fl
 			"p": pos + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * size * 0.8,
 			"v": v, "r": randf() * TAU, "w": randf_range(-16.0, 16.0),
 			"s": size * randf_range(0.5, 1.25), "k": kind, "c": c,
-			"life": randf_range(0.25, 0.4) if kind == "spark" else randf_range(1.1, 2.0),
+			"life": randf_range(0.25, 0.4) if kind == "spark" else (randf_range(0.5, 0.8) if kind == "star" else randf_range(1.1, 2.0)),
 			"t": 0.0, "f": floor_y, "seed": randi() % 1000,
 		})
 
@@ -55,6 +55,8 @@ func _color(kind: String) -> Color:
 			return Color(0.55, 0.85, 0.3).lerp(Color(0.4, 0.7, 0.2), randf())
 		"spark":
 			return Color(1, 0.97, 0.7)
+		"star":
+			return Color.from_hsv(randf(), 0.35, 1.0)
 	return Color.WHITE
 
 
@@ -74,10 +76,13 @@ func _process(dt: float) -> void:
 			"boom":
 				g = 380.0
 				q.v *= 1.0 - minf(1.0, dt * 1.5)
+			"star":
+				g = 60.0
+				q.v *= 1.0 - minf(1.0, dt * 3.0)
 		q.v.y += g * dt
 		q.p += q.v * dt
 		q.r += q.w * dt
-		if q.p.y > q.f and q.k != "spark":
+		if q.p.y > q.f and q.k != "spark" and q.k != "star":
 			q.p.y = q.f
 			if q.k == "goo":
 				q.v = Vector2.ZERO
@@ -150,6 +155,12 @@ func _draw() -> void:
 					draw_set_transform(q.p, 0.0, Vector2(1.8, 0.45))
 				draw_circle(Vector2.ZERO, s * 0.8, c)
 				draw_circle(Vector2(-s * 0.25, -s * 0.25), s * 0.25, Color(1, 1, 1, 0.5 * c.a))
+			"star":
+				var k: float = maxf(0.15, 1.0 - q.t / q.life)
+				var pts := PackedVector2Array()
+				for j in 8:
+					pts.append(Vector2.from_angle(j * TAU / 8.0) * s * (1.0 if j % 2 == 0 else 0.4) * k)
+				draw_colored_polygon(pts, c)
 			"spark":
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 				var tail: Vector2 = q.v * 0.03

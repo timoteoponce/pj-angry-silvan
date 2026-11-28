@@ -27,10 +27,6 @@ func _draw() -> void:
 		draw_rect(r, Color(0.55, 0.36, 0.2))
 		draw_rect(Rect2(r.position.x, r.position.y + 26, r.size.x, 14), Color(0.45, 0.28, 0.15))
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 28)), Color(0.36, 0.72, 0.26))
-		var x := r.position.x
-		while x < r.end.x:
-			draw_line(Vector2(x, r.position.y + 4), Vector2(x + 6, r.position.y - 10), Color(0.3, 0.62, 0.2), 4.0)
-			x += 22.0
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 7
 		for i in 160:

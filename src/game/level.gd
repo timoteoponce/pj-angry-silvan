@@ -16,6 +16,7 @@ const Sling = preload("res://src/game/sling.gd")
 const Ring = preload("res://src/game/ring.gd")
 const Shards = preload("res://src/game/shards.gd")
 const Impact = preload("res://src/game/impact.gd")
+const Ambient = preload("res://src/game/ambient.gd")
 const Stars = preload("res://src/ui/stars.gd")
 const Levels = preload("res://src/game/levels.gd")
 
@@ -68,6 +69,7 @@ var _shake := 0.0
 var _rng := RandomNumberGenerator.new()
 var _auto_target := Vector2.ZERO
 var _hint_t := 0.0
+var _won := false
 
 var _kills_this_shot := 0
 var _t := 0.0
@@ -102,7 +104,7 @@ func _ready() -> void:
 	add_child(sky_layer)
 	var sky := SkyView.new()
 	sky_layer.add_child(sky)
-	for spec in [["mountains", 0.8, -14], ["hills_far", 0.6, -13], ["hills_near", 0.35, -12], ["trees", 0.18, -11], ["bushes", 0.06, -10]]:
+	for spec in [["mountains", 0.8, -14], ["sky_life", 0.7, -14], ["hills_far", 0.6, -13], ["hills_near", 0.35, -12], ["trees", 0.18, -11], ["bushes", 0.06, -10]]:
 		var bg := Backdrop.new()
 		bg.width = level_width
 		bg.kind = spec[0]
@@ -128,6 +130,15 @@ func _ready() -> void:
 	shadows.level = self
 	shadows.z_index = -7
 	world.add_child(shadows)
+
+	var ambient := Ambient.new()
+	ambient.level = self
+	ambient.z_index = 3
+	ambient.tops.append([-5000.0, level_width + 5000.0, 0.0])
+	for it in data["items"]:
+		if it.t == "rock":
+			ambient.tops.append([it.x - it.w / 2.0 + 12.0, it.x + it.w / 2.0 - 12.0, it.y - it.h / 2.0])
+	world.add_child.call_deferred(ambient)
 
 	var top := -600.0
 	for it in data["items"]:
@@ -187,7 +198,7 @@ const GROUND_VIEW := 170.0  # how much ground shows under the grass line
 
 
 func _compute_overview() -> void:
-	var rect := Rect2(Vector2(-480, _top - 60), Vector2(level_width + 600, -_top + 60 + GROUND_VIEW))
+	var rect := Rect2(Vector2(-590, _top - 60), Vector2(level_width + 710, -_top + 60 + GROUND_VIEW))
 	var vp := get_viewport_rect().size
 	_ov_zoom = minf(vp.x / rect.size.x, vp.y / rect.size.y)
 	_ov_pos = Vector2(rect.get_center().x, GROUND_VIEW - vp.y / _ov_zoom / 2.0)
@@ -307,7 +318,7 @@ func sling_bird() -> Node:
 
 
 func _queue_pos(i: int) -> Vector2:
-	return Vector2(-110 - i * 82, -24)
+	return Vector2(-130 - i * 115, -24)
 
 
 func _load_next_bird() -> bool:
@@ -597,6 +608,7 @@ func _finish(won: bool) -> void:
 	if state == State.DONE:
 		return
 	state = State.DONE
+	_won = won
 	var spare: Array = queue.duplicate()
 	if current:
 		spare.push_front(current.kind)
@@ -610,6 +622,9 @@ func _finish(won: bool) -> void:
 			Sfx.play("star", 0.1, -4.0)
 	else:
 		Sfx.play("bug_giggle", 0.0)
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if not e.dead:
+				e.laugh(30.0)
 		await get_tree().create_timer(0.3, false).timeout
 		Sfx.play("lose", 0.0)
 	var stars := 0
@@ -767,6 +782,8 @@ func _giggle() -> void:
 	if bugs.is_empty():
 		return
 	Sfx.play("bug_giggle", 0.1)
+	for e in bugs:
+		e.laugh()
 	for i in mini(2, bugs.size()):
 		var e: Node = bugs[_rng.randi() % bugs.size()]
 		popup_text(e.global_position + Vector2(0, -e.radius - 30), ["hehehe", "missed!", "nyah nyah", "hihihi"][_rng.randi() % 4], Color(0.75, 1, 0.45), 30)
@@ -809,13 +826,13 @@ func _draw() -> void:
 		if not idle:
 			_draw_power_meter(anchor + pull, pull.length() / MAX_PULL)
 	var idx := 0
+	var cheer := state == State.DONE and _won
 	for k in queue:
 		var r: float = Bird.RADIUS[k]
-		var hop := absf(sin(_t * 3.2 + idx * 1.7)) * 14.0 if fmod(_t + idx * 0.9, 3.0) < 1.0 else 0.0
-		Art.blink = fmod(_t * 1.3 + idx * 1.1, 4.0) < 0.12
-		Art.bird(self, k, _queue_pos(idx) + Vector2(0, 24 - r - hop), r, 0)
+		var feet := _queue_pos(idx) + Vector2(0, 24)
+		var look := (focus_point() - feet).normalized()
+		Art.idle(self, k, feet, r, _t + idx * 2.3 + k * 0.7, look, cheer)
 		idx += 1
-	Art.blink = false
 
 
 func _draw_power_meter(at: Vector2, k: float) -> void:

@@ -162,6 +162,8 @@ func _physics_process(dt: float) -> void:
 	if _trail_t > 0.05 and not hit_something:
 		_trail_t = 0.0
 		level.trail_puff(global_position, radius)
+		if kind == Art.EMILIA:
+			level.shards.burst(global_position - linear_velocity.normalized() * radius, "star", 2, 90.0, 9.0, 1e9)
 	if _flight_t > 0.4 and linear_velocity.length() < 30.0:
 		_still_t += dt
 	else:
@@ -202,8 +204,36 @@ func _draw() -> void:
 		tr = tr * _axis_scale(_jelly_dir.angle() - rotation, 1.0 + j, 1.0 - j * 0.6)
 	draw_set_transform_matrix(tr)
 	Art.blink = _blink_t < 0.0 and mood != 1
+	Art.phase = float(get_instance_id() % 97)
+	var t := Art.now()
+	if not launched:
+		# on the slingshot: breathe, flutter now and then, eager when pulled
+		var br := sin(t * 3.2) * 0.03
+		draw_set_transform_matrix(tr * Transform2D(0.0, Vector2(1.0 - br, 1.0 + br), 0.0, Vector2(0, radius * br)))
+		Art.wing = maxf(0.0, sin(t * 0.9)) ** 12 * (0.5 + 0.5 * sin(t * 30.0)) + tension * 0.25
+		match kind:
+			Art.SILVAN:  # grumbling, can't wait to be launched
+				Art.beak = maxf(0.0, sin(t * 1.3)) ** 6 * (0.5 + 0.5 * sin(t * 25.0))
+			Art.ULISES:  # can't stop chuckling
+				Art.beak = maxf(0.0, sin(t * 0.7)) ** 8 * absf(sin(t * 14.0))
+			Art.EMILIA:  # wand at the ready
+				Art.wing = 0.3 + 0.1 * sin(t * 2.0) + tension * 0.3
+	elif not hit_something:
+		match kind:
+			Art.SILVAN:  # tiny baby wings: flapping frantically the whole way, screaming
+				Art.wing = 0.5 + 0.5 * sin(t * 38.0)
+				Art.beak = 0.8 + 0.2 * sin(t * 15.0)
+			Art.ULISES:  # wings spread wide, yelling his head off
+				Art.wing = 0.85 + 0.1 * sin(t * 7.0)
+				Art.beak = 0.6 + 0.4 * sin(t * 20.0)
+			_:  # Emilia glides gracefully, wand held high
+				Art.wing = 0.5 + 0.5 * sin(t * 22.0) if _flight_t < 0.35 else 0.72 + 0.05 * sin(t * 4.0)
+				Art.beak = 0.2
+	else:
+		# tumbling: flail for a moment
+		Art.wing = 0.5 + 0.5 * sin(t * 34.0) if _still_t < 0.4 and linear_velocity.length() > 80.0 else 0.15
 	Art.bird(self, kind, Vector2.ZERO, radius, mood, look)
-	Art.blink = false
+	Art.reset_anim()
 
 
 static func _axis_scale(a: float, along: float, across: float) -> Transform2D:

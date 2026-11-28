@@ -84,13 +84,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	for i in 3:
 		var r: float = [72.0, 92.0, 80.0][i]
-		var hop := absf(sin(_t * 3.0 + i * 1.3)) * 34.0 if fmod(_t + i * 1.1, 3.3) < 1.05 else 0.0
-		var c := Vector2(spots[i], ground - r * 0.98 - hop)
-		var shadow_k := 1.0 / (1.0 + hop / 60.0)
-		draw_colored_polygon(Art.ellipse(Vector2(spots[i] + 6, ground + 6), r * 0.9 * shadow_k, 10 * shadow_k), Color(0.1, 0.2, 0.05, 0.3))
-		Art.blink = fmod(_t * 1.2 + i, 3.7) < 0.12
-		Art.bird(self, i, c, r, 1 if hop > 20.0 else 0)
-		Art.blink = false
+		draw_colored_polygon(Art.ellipse(Vector2(spots[i] + 6, ground + 6), r * 0.9, 10), Color(0.1, 0.2, 0.05, 0.3))
+		Art.idle(self, i, Vector2(spots[i], ground), r, _t + i * 1.9, Vector2(1, 0))
 		var name_pos := Vector2(spots[i] - 200, ground + 74)
 		draw_string_outline(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 400, 50, 12, Color(0.12, 0.1, 0.2))
 		draw_string(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 400, 50, Art.COLORS[i].lightened(0.4))
