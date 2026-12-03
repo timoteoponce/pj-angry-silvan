@@ -10,16 +10,25 @@ the birds at their wobbly forts and pop every last bug!
 | **Silvan** | The baby bird. Small, fluffy (still wearing his eggshell) and ANGRY. | **Tantrum Dash**: rockets forward and punches through stone |
 | **Ulises** | The funny, loud one. Big laugh, bigger beak. | **Ha-Ha Blast**: laughs so loud that everything nearby flies |
 | **Emilia** | The smart one: glasses, a wizard hat and a spellbook. | **Triple Spell**: splits into three magic copies |
+| **Pipo** | The bouncy one: spring legs and a propeller beanie. | **Boing Bounce**: turns into a rubber ball that speeds up off everything it hits |
+| **Luna** | The sleepy owl in a nightcap. | **Whirlwind**: spins a tornado that sucks blocks and bugs in, then flings them out |
 
 The villains are the **Grumblebugs**: plain, helmeted, and their crowned King.
 
 ## Gameplay
 
-- 10 levels: wood, ice, stone, exploding boom crates, hilltop plateaus and the King's fortress
-- Physics destruction with damage from impacts, cracking blocks, chain reactions
+- 17 levels: wood, ice, stone, exploding boom crates, hilltop plateaus, bridges, towers and the
+  King's fortresses
+- Six places to play in: meadow, autumn forest, desert canyon, snowy peaks, sunset and moonlit night,
+  each with its own sky, lighting, mountains, trees, ground and wildlife (butterflies, fireflies,
+  tumbleweeds, falling leaves or snow)
+- Physics destruction: blocks crack where they're hit and break into tumbling fragments; explosions
+  roll into fireballs and smoke and leave scorch marks; dust waves along the ground, comic POP! and
+  KABOOM! words, combos for quick pops, and a slow-motion close-up on the last Grumblebug
 - Score popups, 1-3 stars per level, a bonus for every unused bird, saved progress and unlockable levels
-- Camera fly-over of the fort, follows the bird in flight; parallax scenery and contact shadows
-  for a 2.5D look. All art and sound are generated procedurally (no asset files).
+- Smooth camera: eases in and out of every move (spring-damped pan, slower zoom), looks ahead of the
+  bird in flight, and shakes and kicks along big hits. Parallax layers with aerial haze and contact
+  shadows give a 2.5D look. All art and sound are generated procedurally (no asset files).
 
 ## Controls
 
@@ -56,8 +65,9 @@ Everything goes through `build.sh` (Godot comes from [mise](https://mise.jdx.dev
 
 The same jobs are also available as mise tasks: `mise run run`, `mise run check`, `mise run install`, ...
 
-Dev helper: `godot --path . --script res://tools/shot.gd -- /tmp/shot 60,120 --level 1 --auto`
+Dev helper: `godot --path . --disable-vsync --script res://tools/shot.gd -- /tmp/shot 60,120 --level 1 --auto`
 renders offscreen screenshots at the given frames (the autopilot plays when you pass `--auto`).
+`--disable-vsync` matters when the window is hidden: the compositor otherwise throttles it to ~1 fps.
 
 ## Project layout
 
@@ -70,6 +80,8 @@ src/game/bird.gd       birds + powers
 src/game/block.gd      wood / ice / stone / boom blocks
 src/game/enemy.gd      Grumblebugs
 src/game/art.gd        procedural character drawings
-src/game/{sky,backdrop,shadows,terrain,sling,ring}.gd   scenery and effects
+src/game/themes.gd     scene themes (palettes, lighting tint, props, critters)
+src/game/{sky,backdrop,ambient,shadows,terrain,sling}.gd   scenery
+src/game/{shards,impact,ring}.gd   debris, smoke, fireballs, scorch marks, impact bursts
 src/ui/                title, level select, star rating
 ```

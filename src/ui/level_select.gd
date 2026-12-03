@@ -6,6 +6,7 @@ signal back
 
 const Levels = preload("res://src/game/levels.gd")
 const Stars = preload("res://src/ui/stars.gd")
+const BTN := Vector2(262, 176)
 
 
 func _ready() -> void:
@@ -18,7 +19,7 @@ func _ready() -> void:
 	v.offset_right = -80
 	v.offset_top = 50
 	v.offset_bottom = -50
-	v.add_theme_constant_override("separation", 30)
+	v.add_theme_constant_override("separation", 18)
 	add_child(v)
 	var title := Label.new()
 	title.text = "Choose a level"
@@ -36,15 +37,16 @@ func _ready() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(center)
 	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 28)
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 22)
+	grid.add_theme_constant_override("v_separation", 22)
 	center.add_child(grid)
 	var all := Levels.all()
 	var first: Button = null
 	for i in all.size():
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(300, 220)
+		b.custom_minimum_size = BTN
+		b.add_theme_font_size_override("font_size", 26)
 		var locked := i >= Game.unlocked
 		b.disabled = locked
 		b.text = ("%d\n%s\n" % [i + 1, all[i].name]) if not locked else ("%d\nLocked\n" % (i + 1))
@@ -55,10 +57,10 @@ func _ready() -> void:
 			Sfx.play("click")
 			pick.emit(idx))
 		grid.add_child(b)
-		var s := Stars.new(Game.stars_of(i), 44.0)
+		var s := Stars.new(Game.stars_of(i), 38.0)
 		s.visible = not locked
 		b.add_child(s)
-		s.position = Vector2(150 - s.custom_minimum_size.x / 2, 220 - s.custom_minimum_size.y - 12)
+		s.position = Vector2(BTN.x / 2 - s.custom_minimum_size.x / 2, BTN.y - s.custom_minimum_size.y - 10)
 		s.size = s.custom_minimum_size
 		if not locked:
 			first = b

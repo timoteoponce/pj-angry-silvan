@@ -1,5 +1,5 @@
 extends Control
-## Title screen: meet Silvan, Ulises and Emilia.
+## Title screen: meet Silvan, Ulises, Emilia, Pipo and Luna.
 
 signal play
 
@@ -80,21 +80,21 @@ func _draw() -> void:
 		draw_line(Vector2(x, ground + 4), Vector2(x + 6, ground - 10), Color(0.3, 0.62, 0.2), 4.0)
 		x += 22.0
 	var cx := sz.x / 2.0
-	var spots := [cx - 520.0, cx, cx + 520.0]
 	var font := get_theme_default_font()
-	for i in 3:
-		var r: float = [72.0, 92.0, 80.0][i]
-		draw_colored_polygon(Art.ellipse(Vector2(spots[i] + 6, ground + 6), r * 0.9, 10), Color(0.1, 0.2, 0.05, 0.3))
-		Art.idle(self, i, Vector2(spots[i], ground), r, _t + i * 1.9, Vector2(1, 0))
-		var name_pos := Vector2(spots[i] - 200, ground + 74)
-		draw_string_outline(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 400, 50, 12, Color(0.12, 0.1, 0.2))
-		draw_string(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 400, 50, Art.COLORS[i].lightened(0.4))
+	for i in Art.NAMES.size():
+		var spot := cx + (i - 2) * 330.0
+		var r: float = [62.0, 80.0, 70.0, 64.0, 68.0][i]
+		draw_colored_polygon(Art.ellipse(Vector2(spot + 6, ground + 6), r * 0.9, 10), Color(0.1, 0.2, 0.05, 0.3))
+		Art.idle(self, i, Vector2(spot, ground), r, _t + i * 1.9, Vector2(1, 0))
+		var name_pos := Vector2(spot - 160, ground + 66)
+		draw_string_outline(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 320, 44, 12, Color(0.12, 0.1, 0.2))
+		draw_string(font, name_pos, Art.NAMES[i], HORIZONTAL_ALIGNMENT_CENTER, 320, 44, Art.COLORS[i].lightened(0.4))
 		var lines: PackedStringArray = (Art.TAGLINES[i] as String).split(". ")
 		lines.append(Art.POWERS[i].split(":")[0])
 		for j in lines.size():
-			var p := name_pos + Vector2(0, 38 + j * 28)
+			var p := name_pos + Vector2(0, 34 + j * 25)
 			var col := Color(1, 0.85, 0.3) if j == lines.size() - 1 else Color.WHITE
-			draw_string_outline(font, p, lines[j], HORIZONTAL_ALIGNMENT_CENTER, 400, 22, 8, Color(0.12, 0.1, 0.2))
-			draw_string(font, p, lines[j], HORIZONTAL_ALIGNMENT_CENTER, 400, 22, col)
-	Art.bug(self, Vector2(sz.x - 120, ground - 52 - absf(sin(_t * 2.0)) * 10), 50, 2)
-	Art.bug(self, Vector2(120, ground - 34 - absf(sin(_t * 2.6)) * 8), 32, 1, 0.0, Vector2(1, 0))
+			draw_string_outline(font, p, lines[j], HORIZONTAL_ALIGNMENT_CENTER, 320, 19, 7, Color(0.12, 0.1, 0.2))
+			draw_string(font, p, lines[j], HORIZONTAL_ALIGNMENT_CENTER, 320, 19, col)
+	Art.bug(self, Vector2(sz.x - 90, ground - 44 - absf(sin(_t * 2.0)) * 10), 42, 2)
+	Art.bug(self, Vector2(90, ground - 28 - absf(sin(_t * 2.6)) * 8), 26, 1, 0.0, Vector2(1, 0))

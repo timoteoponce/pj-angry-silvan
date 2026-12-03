@@ -2,20 +2,24 @@ extends RefCounted
 ## Procedural drawings of the characters, used by the game, the HUD and the menus.
 ## All functions draw on a CanvasItem `ci` around centre `c`, facing right.
 
-enum { SILVAN, ULISES, EMILIA }
+enum { SILVAN, ULISES, EMILIA, PIPO, LUNA }
 
-const NAMES := ["Silvan", "Ulises", "Emilia"]
+const NAMES := ["Silvan", "Ulises", "Emilia", "Pipo", "Luna"]
 const TAGLINES := [
 	"The baby bird. Small, fluffy and ANGRY.",
 	"The funny one. Loudest laugh in the forest.",
 	"The smart one. A wizard with a spellbook.",
+	"The bouncy one. Never, ever sits still.",
+	"The sleepy owl. Wakes up in a whirl.",
 ]
 const POWERS := [
 	"TANTRUM DASH: tap mid-air to rocket forward",
 	"HA-HA BLAST: tap to laugh so loud things fly",
 	"TRIPLE SPELL: tap to split into three",
+	"BOING BOUNCE: tap to turn into a super-bouncy ball",
+	"WHIRLWIND: tap to spin a tornado that sucks things in",
 ]
-const COLORS := [Color(0.93, 0.35, 0.2), Color(0.18, 0.62, 0.92), Color(0.58, 0.36, 0.88)]
+const COLORS := [Color(0.93, 0.35, 0.2), Color(0.18, 0.62, 0.92), Color(0.58, 0.36, 0.88), Color(0.15, 0.72, 0.62), Color(0.93, 0.42, 0.62)]
 
 const OUTLINE := Color(0.12, 0.08, 0.1)
 
@@ -106,6 +110,10 @@ static func bird(ci: CanvasItem, kind: int, c: Vector2, r: float, mood := 0, loo
 			_silvan(ci, c, r, mood, look)
 		ULISES:
 			_ulises(ci, c, r, mood, look)
+		PIPO:
+			_pipo(ci, c, r, mood, look)
+		LUNA:
+			_luna(ci, c, r, mood, look)
 		_:
 			_emilia(ci, c, r, mood, look)
 
@@ -300,6 +308,138 @@ static func _emilia(ci: CanvasItem, c: Vector2, r: float, mood: int, look: Vecto
 		_dizzy(ci, c, r)
 
 
+## PIPO: a bouncy little chick on spring legs, striped like a beach ball, wearing a propeller beanie.
+static func _pipo(ci: CanvasItem, c: Vector2, r: float, mood: int, look: Vector2) -> void:
+	var col: Color = COLORS[PIPO]
+	var tt := now()
+	var orange := Color(1, 0.62, 0.1)
+	# spring legs
+	for sx in [-1.0, 1.0]:
+		var hip: Vector2 = c + Vector2(sx * r * 0.3, r * 0.72)
+		var foot: Vector2 = hip + Vector2(0, r * 0.5)
+		var pts := PackedVector2Array()
+		for i in 7:
+			var z := 0.0 if i == 0 or i == 6 else (r * 0.13 if i % 2 == 1 else -r * 0.13)
+			pts.append(hip.lerp(foot, i / 6.0) + Vector2(z, 0))
+		ci.draw_polyline(pts, OUTLINE, r * 0.12, true)
+		ci.draw_polyline(pts, orange, r * 0.07, true)
+		blob(ci, ellipse(foot + Vector2(r * 0.1, 0), r * 0.22, r * 0.1), orange, OUTLINE, 2.0)
+	_tail(ci, c, r * 0.8, col)
+	body(ci, c, r, r * 0.95, col)
+	# beach-ball stripes curving round the body
+	for k in 2:
+		var cc := c + Vector2(-r * (0.75 + k * 0.5), 0)
+		var rr := r * (1.15 + k * 0.5)
+		var span := asin(clampf(r * 0.8 / rr, -1.0, 1.0))
+		ci.draw_arc(cc, rr, -span, span, 20, [Color(1, 0.88, 0.3), Color(1, 1, 1, 0.9)][k], r * 0.17, true)
+	_wing(ci, c + Vector2(-r * 0.05, r * 0.05), r * 0.85, col)
+	var e1 := c + Vector2(r * 0.18, -r * 0.26)
+	var e2 := c + Vector2(r * 0.6, -r * 0.22)
+	if mood == 1 and int(tt * 2.0) % 3 == 0:
+		# excited squeezed-shut eyes  > <
+		for e in [e1, e2]:
+			ci.draw_polyline(PackedVector2Array([e + Vector2(-r * 0.12, -r * 0.1), e + Vector2(r * 0.08, 0), e + Vector2(-r * 0.12, r * 0.1)]), OUTLINE, r * 0.07, true)
+	else:
+		eye(ci, e1, r * 0.25, look)
+		eye(ci, e2, r * 0.21, look)
+		if not blink:
+			ci.draw_circle(e1 + Vector2(r * 0.08, r * 0.05), r * 0.05, Color.WHITE)
+	ci.draw_circle(c + Vector2(r * 0.72, r * 0.12), r * 0.1, Color(1, 0.5, 0.55, 0.5))
+	# grin with a tongue poking out
+	var open := r * (0.1 + 0.22 * maxf(1.0 if mood == 1 else 0.0, beak))
+	blob(ci, PackedVector2Array([c + Vector2(r * 0.42, r * 0.08), c + Vector2(r * 1.0, r * 0.12 + open * 0.4), c + Vector2(r * 0.48, r * 0.12 + open)]), Color(0.75, 0.12, 0.22), OUTLINE, 2.0)
+	ci.draw_circle(c + Vector2(r * 0.62, r * 0.1 + open * 0.8), r * 0.09, Color(1, 0.45, 0.55))
+	blob(ci, PackedVector2Array([c + Vector2(r * 0.42, -r * 0.04), c + Vector2(r * 1.05, r * 0.06), c + Vector2(r * 0.45, r * 0.12)]), orange, OUTLINE, 2.5)
+	# propeller beanie: four coloured panels, a stem and spinning blades
+	var cap_c := c + Vector2(-r * 0.05, -r * 0.72)
+	var segs := [Color(0.95, 0.3, 0.3), Color(1, 0.85, 0.25), Color(0.3, 0.55, 0.95), Color(0.4, 0.8, 0.35)]
+	for i in 4:
+		var pts := PackedVector2Array([cap_c])
+		for j in 7:
+			var a := PI + PI * (i + j / 6.0) / 4.0
+			pts.append(cap_c + Vector2(cos(a) * r * 0.55, sin(a) * r * 0.42))
+		ci.draw_colored_polygon(pts, segs[i])
+	ci.draw_arc(cap_c, r * 0.55, PI, TAU, 24, OUTLINE, 2.5, true)
+	ci.draw_line(cap_c + Vector2(-r * 0.58, 0), cap_c + Vector2(r * 0.58, 0), OUTLINE, r * 0.08)
+	var stem := cap_c + Vector2(0, -r * 0.42)
+	ci.draw_line(stem, stem + Vector2(0, -r * 0.18), OUTLINE, r * 0.08)
+	var spin := tt * (14.0 + wing * 30.0 + (25.0 if mood == 1 else 0.0))
+	var hub := stem + Vector2(0, -r * 0.2)
+	for k in 2:
+		var w := cos(spin + k * PI) * r * 0.55
+		blob(ci, ellipse(hub + Vector2(w * 0.5, 0), absf(w) * 0.5 + 1.0, r * 0.08), Color(1, 0.85, 0.25) if k == 0 else Color(0.95, 0.3, 0.3), OUTLINE, 2.0)
+	ci.draw_circle(hub, r * 0.07, OUTLINE)
+	if mood == 2:
+		_dizzy(ci, c, r)
+
+
+## LUNA: a sleepy owl in a striped nightcap. Huge eyes behind heavy lids, ear tufts, a tiny beak.
+static func _luna(ci: CanvasItem, c: Vector2, r: float, mood: int, look: Vector2) -> void:
+	var col: Color = COLORS[LUNA]
+	var tt := now()
+	_feet(ci, c, r * 0.9, false)
+	# ear tufts
+	for sx in [-1.0, 1.0]:
+		var base: Vector2 = c + Vector2(sx * r * 0.45 + r * 0.1, -r * 0.7)
+		var tip: Vector2 = base + Vector2(sx * r * 0.3, -r * 0.5 + sin(tt * 3.0 + sx) * r * 0.04)
+		blob(ci, PackedVector2Array([base + Vector2(-r * 0.2, 0), tip, base + Vector2(r * 0.2, 0)]), col.darkened(0.2), OUTLINE, 2.5)
+	body(ci, c, r * 0.98, r * 1.04, col)
+	# speckled belly with little V feathers
+	var belly := c + Vector2(r * 0.12, r * 0.42)
+	ci.draw_colored_polygon(ellipse(belly, r * 0.55, r * 0.5), col.lightened(0.45))
+	for i in 5:
+		var p := belly + Vector2((i % 3 - 1) * r * 0.22 + (r * 0.11 if i >= 3 else 0.0), (-0.15 + (0.3 if i >= 3 else 0.0)) * r)
+		ci.draw_polyline(PackedVector2Array([p + Vector2(-r * 0.07, -r * 0.05), p, p + Vector2(r * 0.07, -r * 0.05)]), col.darkened(0.2), r * 0.04, true)
+	_wing(ci, c + Vector2(-r * 0.1, r * 0.08), r * 0.95, col)
+	# heart-shaped facial disk
+	var e1 := c + Vector2(r * 0.08, -r * 0.2)
+	var e2 := c + Vector2(r * 0.6, -r * 0.18)
+	var face := col.lightened(0.55)
+	ci.draw_circle(e1, r * 0.38, face)
+	ci.draw_circle(e2, r * 0.36, face)
+	var awake := mood == 1
+	for e in [e1, e2]:
+		var er := r * 0.27
+		if blink:
+			ci.draw_arc(e + Vector2(0, -er * 0.2), er * 0.8, 0.2, PI - 0.2, 12, OUTLINE, r * 0.06, true)
+			continue
+		ci.draw_circle(e, er, Color(1, 0.78, 0.2))
+		ci.draw_arc(e, er, 0, TAU, 24, OUTLINE, r * 0.05, true)
+		var pr := er * (0.45 if awake else 0.62)
+		ci.draw_circle(e + look * er * 0.25, pr, OUTLINE)
+		ci.draw_circle(e + look * er * 0.25 + Vector2(-pr * 0.35, -pr * 0.4), pr * 0.35, Color.WHITE)
+		if not awake:
+			# heavy sleepy lids
+			var lid := PackedVector2Array()
+			var droop := 0.15 + 0.08 * sin(tt * 1.3)
+			for j in 13:
+				var a := PI + PI * j / 12.0
+				lid.append(e + Vector2(cos(a) * (er + 1.5), sin(a) * (er + 1.5)))
+			lid.append(e + Vector2(er + 1.5, er * droop))
+			lid.append(e + Vector2(-er - 1.5, er * droop))
+			ci.draw_colored_polygon(lid, face.darkened(0.08))
+			ci.draw_line(e + Vector2(-er, er * droop), e + Vector2(er, er * droop), OUTLINE, r * 0.05)
+	# tiny hooked beak (opens wide for a yawn)
+	var bp := c + Vector2(r * 0.36, r * 0.02)
+	if beak > 0.1:
+		ci.draw_colored_polygon(ellipse(bp + Vector2(0, r * 0.18 + beak * r * 0.1), r * 0.12, r * 0.08 + beak * r * 0.14), Color(0.55, 0.1, 0.2))
+	blob(ci, PackedVector2Array([bp + Vector2(-r * 0.1, -r * 0.04), bp + Vector2(r * 0.1, -r * 0.04), bp + Vector2(r * 0.02, r * 0.2)]), Color(1, 0.75, 0.2), OUTLINE, 2.0)
+	# striped nightcap flopping to one side, with a pompom
+	var droop := sin(tt * 1.8) * r * 0.08
+	var bl := c + Vector2(-r * 0.42, -r * 0.78)
+	var br := c + Vector2(r * 0.42, -r * 0.86)
+	var tip := c + Vector2(-r * 1.0 + droop, -r * 1.05)
+	var cap := PackedVector2Array([bl, br, c + Vector2(r * 0.15, -r * 1.55), c + Vector2(-r * 0.5, -r * 1.5), tip, c + Vector2(-r * 0.4, -r * 1.12)])
+	blob(ci, cap, Color(0.3, 0.42, 0.85), OUTLINE, 2.5)
+	ci.draw_line(c + Vector2(-r * 0.3, -r * 1.05), c + Vector2(r * 0.25, -r * 1.25), Color(1, 1, 1, 0.85), r * 0.1)
+	ci.draw_line(c + Vector2(-r * 0.45, -r * 1.3), c + Vector2(r * 0.05, -r * 1.45), Color(1, 1, 1, 0.85), r * 0.09)
+	blob(ci, ellipse(bl.lerp(br, 0.5) + Vector2(0, r * 0.02), r * 0.47, r * 0.11, -0.1), Color(0.95, 0.95, 1.0), OUTLINE, 2.0)
+	ci.draw_circle(tip, r * 0.16, OUTLINE)
+	ci.draw_circle(tip, r * 0.13, Color(1, 1, 1))
+	if mood == 2:
+		_dizzy(ci, c, r)
+
+
 ## Idle mannerisms: each bird has its own little routine while waiting. Draws the bird standing with
 ## its feet at `feet`, playing its routine at time `t`. `cheer` makes them celebrate instead.
 static func idle(ci: CanvasItem, kind: int, feet: Vector2, r: float, t: float, look := Vector2(1, 0), cheer := false) -> void:
@@ -368,6 +508,52 @@ static func idle(ci: CanvasItem, kind: int, feet: Vector2, r: float, t: float, l
 					wing = (0.5 + 0.5 * sin(t * 26.0)) * lie
 					beak = (0.7 + 0.3 * sin(t * 24.0)) * lie
 					mood = 1 if lie > 0.3 else 0
+			PIPO:
+				var cyc := fmod(t, 5.5)
+				if cyc < 2.0:  # boing boing boing on his spring legs
+					var b := absf(sin(t * 6.5))
+					off.y = -b * r * 0.9
+					sc = Vector2(1.0 + (1.0 - b) * 0.15, 1.0 - (1.0 - b) * 0.15) if b < 0.3 else Vector2(0.95, 1.06)
+					wing = 0.3 + 0.4 * b
+					beak = 0.5
+				elif cyc < 3.2:  # propeller hover
+					k = (cyc - 2.0) / 1.2
+					off.y = -sin(k * PI) * r * 1.3
+					wing = 0.5 + 0.5 * sin(t * 30.0)
+					rot = sin(t * 5.0) * 0.08
+					fx = "whoosh"
+				elif cyc < 4.2:  # front flip!
+					k = (cyc - 3.2) / 1.0
+					off.y = -sin(k * PI) * r * 1.9
+					rot = k * TAU
+					wing = 0.7
+					mood = 1
+				else:  # giggly wiggle
+					rot = sin(t * 12.0) * 0.12
+					beak = 0.4 + 0.4 * absf(sin(t * 10.0))
+			LUNA:
+				var cyc := fmod(t, 7.5)
+				if cyc < 3.0:  # dozing off, head nodding
+					blink = true
+					sc = Vector2(1.0 + 0.03 * sin(t * 2.0), 1.0 - 0.03 * sin(t * 2.0))
+					rot = 0.1 + sin(t * 0.8) * 0.06
+					fx = "zzz"
+				elif cyc < 3.6:  # startled awake!
+					k = (cyc - 3.0) / 0.6
+					off.y = -sin(k * PI) * r * 0.8
+					mood = 1
+					wing = 0.8
+					fx = "alert"
+				elif cyc < 5.2:  # swivels her head right round
+					flip = -1.0 if fmod(cyc, 0.8) < 0.4 else 1.0
+					mood = 1
+				else:  # a huge yawn and a stretch
+					k = (cyc - 5.2) / 2.3
+					var y := sin(k * PI)
+					beak = y
+					sc = Vector2(1.0 - 0.06 * y, 1.0 + 0.1 * y)
+					wing = 0.9 * y
+					blink = y > 0.5
 			_:
 				var cyc := fmod(t, 7.0)
 				if cyc < 2.2:  # levitates with sparkles, eyes calmly closed
@@ -400,7 +586,24 @@ static func idle(ci: CanvasItem, kind: int, feet: Vector2, r: float, t: float, l
 
 
 static func _idle_fx(ci: CanvasItem, fx: String, c: Vector2, r: float, t: float, k: float) -> void:
+	var font := ThemeDB.fallback_font
 	match fx:
+		"zzz":
+			for i in 3:
+				var f := fmod(t * 0.6 + i / 3.0, 1.0)
+				var p := c + Vector2(r * (0.4 + f * 0.9) + sin(f * 7.0) * r * 0.15, -r * (1.3 + f * 1.4))
+				var fs := int(r * (0.35 + f * 0.4))
+				ci.draw_string_outline(font, p, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(r * 0.12), Color(0.1, 0.1, 0.25, 1.0 - f))
+				ci.draw_string(font, p, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.8, 0.85, 1.0, 1.0 - f))
+		"alert":
+			var p := c + Vector2(r * 0.6, -r * 1.6)
+			ci.draw_string_outline(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r * 0.9), int(r * 0.2), Color(0.1, 0.1, 0.2, 1.0 - k * 0.5))
+			ci.draw_string(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r * 0.9), Color(1, 0.9, 0.3, 1.0 - k * 0.5))
+		"whoosh":
+			for i in 3:
+				var y := c.y + r * (1.0 + i * 0.25)
+				var w := r * (0.9 - i * 0.2) * (0.6 + 0.4 * sin(t * 20.0 + i))
+				ci.draw_line(Vector2(c.x - w, y), Vector2(c.x + w, y), Color(1, 1, 1, 0.6 - i * 0.15), 3.0)
 		"steam":
 			for i in 4:
 				var f := fmod(t * 1.6 + i * 0.25, 1.0)
@@ -411,7 +614,6 @@ static func _idle_fx(ci: CanvasItem, fx: String, c: Vector2, r: float, t: float,
 			for i in 3:
 				var f := fmod(t * 1.2 + i * 0.33, 1.0)
 				var p := c + Vector2(r * (0.6 + i * 0.35) + sin(f * 9.0) * r * 0.15, -r * (1.0 + f * 1.6))
-				var font := ThemeDB.fallback_font
 				ci.draw_string_outline(font, p, "HA", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r * 0.6), int(r * 0.18), Color(0.1, 0.1, 0.2, 1.0 - f))
 				ci.draw_string(font, p, "HA", HORIZONTAL_ALIGNMENT_LEFT, -1, int(r * 0.6), Color(1, 0.9, 0.3, 1.0 - f))
 		"float":
